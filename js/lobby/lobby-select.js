@@ -8,12 +8,12 @@ function getMapPreview(id, pw, ph) {
   var _ctx = ctx, _vw = viewWidth, _vh = viewHeight, _cy = courtYPix;
   ctx = offC.getContext('2d');
   viewWidth = pw; viewHeight = ph; courtYPix = Math.round(ph * 0.78);
-  drawMapBackground(id);
+  drawStageStill(id, ctx, pw, ph, courtYPix);
   ctx = _ctx; viewWidth = _vw; viewHeight = _vh; courtYPix = _cy;
   return offC.toDataURL();
 }
 function buildMapPreviews() {
-  for (var i = 0; i < 15; i++) mapPreviews[i] = getMapPreview(i, 284, 148);
+  for (var i = 0; i < STAGE_COUNT; i++) mapPreviews[i] = getMapPreview(i, 284, 148);
 }
 function ensureMapPreviews() {
   if (mapPreviewBuildStarted) return;
@@ -54,22 +54,8 @@ function showLobbySelect() {
 }
 var lobbySelectFreshOpen = false;
 
-// Desert Court (id=6) is hidden from lobby — kept on server for backward compat
 var LOBBY_CATS = [
-  { label: 'STANDARD',           ids: [0,1,2,3,4],     restricted: false },
-  { label: 'PREMIUM',            ids: [5,7,8,9,10],    restricted: false },
-  { label: 'CHAMPIONSHIP',       ids: [15],            restricted: false },
+  { label: 'ARENAS',       ids: [0, 1, 2, 3, 4], restricted: false },
+  { label: 'CHAMPIONSHIP', ids: [5],             restricted: false },
 ];
-var MAP_TEXT = {
-  0: '#e8f4ff',
-  1: '#00ffcc',
-  2: '#ffd0e0',
-  3: '#ffee66',
-  4: '#aaff66',
-  5: '#d8f3ff',
-  7: '#00ffcc',
-  8: '#aaddff',
-  9: '#ff6622',
-  10: '#00ccff',
-  15: '#ff2fb0'
-};
+var MAP_TEXT = { 0: '#9ff6ff', 1: '#ff7ac8', 2: '#ffd24a', 3: '#4ff0ff', 4: '#ffb347', 5: '#ffe8a0' };

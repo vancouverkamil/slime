@@ -1,17 +1,5 @@
 // Lobby: the map/room browser screen.
-var MAP_NAMES = {
-  0: 'Sky Court',
-  1: 'Cave Court',
-  2: 'Sunset Court',
-  3: 'Storm Court',
-  4: 'Jungle Court',
-  5: 'Frozen Court',
-  7: 'Neon Court',
-  8: 'Space Court',
-  9: 'Volcano Court',
-  10: 'Ocean Court',
-  15: 'Championship Court'
-};
+var MAP_NAMES = { 0: 'Starliner Deck', 1: 'Neon Heights', 2: 'Sky Elevator', 3: 'Abyss Lab', 4: 'Solar Forge', 5: 'Hyperdome' };
 
 function getMapLobbyGroups(lobbies) {
   var groups = {};

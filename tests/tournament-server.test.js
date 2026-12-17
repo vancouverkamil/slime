@@ -8,7 +8,7 @@ function test(name, fn) {
 function makeServer() {
   const allClients = new Map();
   const started = [];
-  const rooms = Array.from({ length: 6 }, (_, i) => ({ id: i, mapId: i === 5 ? 15 : i, phase: 'empty', players: [], spectators: [] }));
+  const rooms = Array.from({ length: 6 }, (_, i) => ({ id: i, mapId: i, phase: 'empty', players: [], spectators: [] }));
   const ctx = {
     allClients, rooms, WIN_AMOUNT: 7, crypto: require('crypto'),
     send() {}, pushLobbyState() {},
@@ -89,7 +89,7 @@ test('two real players meet in a server room, not against bots', () => {
   const room = s.started[0];
   assert.strictEqual(final.status, 'live');
   assert.strictEqual(final.roomId, room.id);
-  assert.notStrictEqual(room.mapId, 15, 'uses a standard arena');
+  assert.notStrictEqual(room.mapId, 5, 'uses a standard arena');
   assert.deepStrictEqual(room.players.map(p => p.info.username), [final.a.username, final.b.username]);
 
   // Clients can no longer self-report head-to-head results.

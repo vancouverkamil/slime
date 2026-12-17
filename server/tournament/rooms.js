@@ -1,3 +1,4 @@
+const { CHAMPIONSHIP_MAP_ID } = require('../rooms/room-list');
 const { setMatchStatus } = require('./match-status');
 // Head-to-head tournament matches (two real players) are played in a real,
 // server-authoritative game room, exactly like Quick Play / Ranked. Only
@@ -17,7 +18,7 @@ module.exports = function install(ctx) {
 
   function freeRoom() {
     const free = rooms.filter(r => r.phase === 'empty' && !r.players.length && !r.spectators.length && !r.pendingReconnect);
-    const standard = free.filter(r => r.mapId !== 15);
+    const standard = free.filter(r => r.mapId !== CHAMPIONSHIP_MAP_ID);
     const pool = standard.length ? standard : free;
     return pool.length ? pool[Math.floor(Math.random() * pool.length)] : null;
   }

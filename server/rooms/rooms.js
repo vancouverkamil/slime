@@ -1,3 +1,4 @@
+const { CHAMPIONSHIP_MAP_ID } = require('./room-list');
 module.exports = function install(ctx) {
   const { rooms, progression, crypto, RECONNECT_TIMEOUT_MS, send, broadcastRoom, pushLobbyState, startRoomGame, buildStateMsg } = ctx;
 // asSpectator: a WATCH request. It always seats the player as a spectator, even
@@ -147,7 +148,7 @@ function tryMatchRanked() {
   // Random free room on a standard arena, so ranked looks and plays like Quick Play
   // (it used to always take the last room, which is the Championship stage).
   const free = rooms.filter(r => r.phase === 'empty' && r.players.length === 0 && r.spectators.length === 0);
-  const standard = free.filter(r => r.mapId !== 15);
+  const standard = free.filter(r => r.mapId !== CHAMPIONSHIP_MAP_ID);
   const pool = standard.length ? standard : free;
   const room = pool.length ? pool[Math.floor(Math.random() * pool.length)] : null;
   if (!room) {

@@ -107,7 +107,7 @@ function startTournamentMatch() {
 function launchTournamentSet(match) {
   var opponent = getMatchOpponent(match);
   currentRoomId = null; currentRoomMapId = null;
-  localMapId = 2 + Math.min(7, (opponent.level || 1) * 2);
+  localMapId = ((opponent.level || 1) - 1) % 5;   // a standard arena by opponent level (not the Hyperdome)
   final4Mode = false;
   onePlayer = true;
   slimeLeftScore = 0;

@@ -22,7 +22,7 @@ function getLobbySnapshot() {
     playerCount:    r.players.length,
     spectatorCount: r.spectators.length,
     phase:          r.phase,
-    restricted:     r.mapId >= 11,
+    restricted:     false,
     match:          liveMatchInfo(r),
   }));
 }
