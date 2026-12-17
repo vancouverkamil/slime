@@ -3,14 +3,15 @@
 // with a camera that follows the ball while the music builds, then slow motion
 // for the final point exactly when the drop hits, with anime speed lines, a
 // wavy screen shake on the bass, a manga impact frame on the winning hit and
-// a victory card. Effects follow the Screen Shake / Screen Effects settings.
+// the podium (js/game/podium.js) with the winner's voice line. Effects follow the Screen Shake / Screen Effects settings.
 var replayBuffer = [];
 var replayInterval = null;   // non-null while a replay is running (online code checks it)
 var replayOnComplete = null;
 var FINISHER_CLIP_MS = 15000;
 var FINISHER_SLOW_MS = 2000;  // the last 2 s of the clip play in slow motion
 var FINISHER_SLOW = 0.35;     // slow-motion speed
-var FINISHER_CARD_S = 3.2;    // victory card after the clip
+var PODIUM_VOICE_AT = 1.2;    // seconds into the podium the voice line starts (after the slimes land)
+var PODIUM_ANNOUNCED_AT = 2.6; // ...or after the announcer calls the winner's name
 
 function recordReplayFrame(msg) {
   var last = replayBuffer[replayBuffer.length - 1];
@@ -30,6 +31,7 @@ function recordReplayFrame(msg) {
 function stopReplay() {
   if (replayInterval) { cancelAnimationFrame(replayInterval); replayInterval = null; }
   stopDrop();
+  if (typeof stopVoicePlayback === 'function') stopVoicePlayback();
   if (typeof stopAnnouncer === 'function') stopAnnouncer();
 }
 
@@ -80,7 +82,7 @@ function finisherFrameAt(clip, ct) {
   return { f: { bx: l('bx'), by: l('by'), bvx: b.bvx, lx: l('lx'), ly: l('ly'), rx: l('rx'), ry: l('ry'), sl: a.sl, sr: a.sr }, i: i };
 }
 
-function playHighlights(winner, onComplete) {
+function playHighlights(winner, onComplete, podium) {
   var scene = claimScreen('replay');
   scene.onExit(function() { stopReplay(); hideReplayOverlay(); replayOnComplete = null; });
   replayOnComplete = onComplete;
@@ -98,7 +100,12 @@ function playHighlights(winner, onComplete) {
   clip.forEach(function(f, i) { if (f.hit && f.ct <= clipEnd) lastHit = i; });
 
   // The music's own clock drives the replay, so slow motion starts on the drop.
-  var music = victoryTrack >= 0 ? playMusicTrack(victoryTrack, Math.max(0.6, buildS), slowS + FINISHER_CARD_S) : null;
+  podium = podium || {};
+  var voice = podium.voice && podium.voice.data ? podium.voice : null;
+  var annOn = typeof announcerWillSpeak === 'function' && announcerWillSpeak();
+  var voiceAt = annOn ? PODIUM_ANNOUNCED_AT : PODIUM_VOICE_AT;
+  var podiumS = voice ? voiceAt + 4.0 + 1.5 : 4.0;   // how long the music keeps going over the podium
+  var music = victoryTrack >= 0 ? playMusicTrack(victoryTrack, Math.max(0.6, buildS), slowS + podiumS) : null;
   var t0 = music ? music.start : null, wall0 = performance.now();
   var slowAt = music ? music.dropAt - music.start : buildS;   // seconds after start
   function clock() { return music ? initAC().currentTime - t0 : (performance.now() - wall0) / 1000; }
@@ -111,7 +118,9 @@ function playHighlights(winner, onComplete) {
   var lastF = clip[clip.length - 1];
   var perfect = Math.min(lastF.sl, lastF.sr) === 0;
   var calledFinisher = false, calledWinner = false;   // the announcer speaks once at each moment
-  var wCol = winner === 'left' ? '#66ffcc' : '#ff66aa';
+  var lName = winner === 'left' ? playerNameRight : playerNameLeft;
+  var wCfg = hatConfigs[winner], lCfg = hatConfigs[winner === 'left' ? 'right' : 'left'];
+  var voiceState = voice ? 'waiting' : 'none', voiceEnd = 0;   // waiting -> loading -> playing -> done
 
   function finish() {
     if (done) return;
@@ -132,9 +141,10 @@ function playHighlights(winner, onComplete) {
     if (!scene.isCurrent()) return;
     replayInterval = requestAnimationFrame(frame);
     var t = clock();
+    var podT = t - slowAt - slowS;
+    if (podT >= 0) { podiumFrame(podT); return; }
     var slow = t >= slowAt;
     var ct = slow ? slowFrom + (t - slowAt) * 1000 * FINISHER_SLOW : Math.min(slowFrom, (t / Math.max(0.001, slowAt)) * slowFrom);
-    var cardK = slow ? (t - slowAt - slowS) / FINISHER_CARD_S : -1;
     var at = finisherFrameAt(clip, Math.min(ct, clipEnd));
     var f = at.f;
     for (var i = lastIdx + 1; i <= at.i; i++) {
@@ -172,7 +182,7 @@ function playHighlights(winner, onComplete) {
     var bx = (f.bx * pixelsPerUnitX - fx) * z + viewWidth / 2;
     var by = (courtYPix - f.by * pixelsPerUnitY - fy) * z + viewHeight / 2;
     ctx.save();
-    if (shakeOn && slow && cardK < 0) ctx.translate((Math.sin(t * 37) * 3 + Math.sin(t * 23) * 2) * pulse, Math.cos(t * 31) * 3 * pulse);
+    if (shakeOn && slow) ctx.translate((Math.sin(t * 37) * 3 + Math.sin(t * 23) * 2) * pulse, Math.cos(t * 31) * 3 * pulse);
     if (impactUntil > 0 && t < impactUntil) fxImpactFrame(ctx, buf, viewWidth, viewHeight, bx, by, 7);
     else fxWave(ctx, buf, viewWidth, viewHeight, shakeOn ? (slow ? 3 + pulse * 9 : pulse * 3 + punch * 4) : 0, t * 3.2);
     ctx.restore();
@@ -190,9 +200,31 @@ function playHighlights(winner, onComplete) {
     ctx.textAlign = 'left';
     if (slow) fxTitleCard(ctx, viewWidth, viewHeight, (t - slowAt) / Math.min(2.4, slowS));
     if (slow && !calledFinisher && !skipped) { calledFinisher = true; announceFinisher(); }
-    if (cardK >= 0.05 && !calledWinner) { calledWinner = true; announceWinner(wName, perfect); }
-    if (cardK >= 0) fxVictoryCard(ctx, viewWidth, viewHeight, cardK, wName, wCol);
-    if (cardK >= 0.6) finish();
+  }
+
+  // The podium: pillars, crowd, the announcer, then the winner's voice line.
+  function podiumFrame(p) {
+    if (p >= 0.9 && !calledWinner) { calledWinner = true; announceWinner(wName, perfect, !!voice); }
+    if (voiceState === 'waiting' && p >= voiceAt) {
+      voiceState = 'loading';
+      playVoiceClip(voice).then(function(sec) {
+        if (!scene.isCurrent()) { stopVoicePlayback(); return; }
+        voiceState = sec ? 'playing' : 'done';
+        voiceEnd = clock() + sec;
+        if (sec && typeof duckMusicFor === 'function') duckMusicFor(sec);
+      });
+    }
+    if (voiceState === 'playing' && clock() >= voiceEnd) voiceState = 'done';
+    var speaking = voiceState === 'playing';
+    drawPodium(ctx, viewWidth, viewHeight, {
+      t: p, wName: wName, lName: lName, wCfg: wCfg, lCfg: lCfg,
+      scoreW: Math.max(lastF.sl, lastF.sr), scoreL: Math.min(lastF.sl, lastF.sr),
+      spectators: podium.spectators || [], spectatorTotal: podium.spectatorTotal || 0,
+      level: speaking ? voiceLevel() : 0, speaking: speaking, fxOn: fxOn,
+    });
+    var fade = 1 - p / 0.35;
+    if (fade > 0) { ctx.fillStyle = 'rgba(0,0,0,' + fade + ')'; ctx.fillRect(0, 0, viewWidth, viewHeight); }
+    if (voiceState === 'none' ? p >= 2.0 : voiceState === 'done') finish();
   }
   replayInterval = requestAnimationFrame(frame);
 }

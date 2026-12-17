@@ -1,6 +1,7 @@
 const createRpsController = require('./game-rps');
 const createDisconnectHandler = require('./game-reconnect');
 const { createGame } = require('./game-lifetime');
+const { buildPodium } = require('./podium');
 
 module.exports = function install(ctx) {
   const { accounts, progression, crypto, WIN_AMOUNT, TICK_MS, RECONNECT_TIMEOUT_MS, RPS_CHOICES, newBall, newSlime, initRound, tick, send, broadcastRoom, pushLobbyState, getRank, progressionForUser } = ctx;
@@ -84,7 +85,8 @@ function startRoomGame(room) {
           send(left.ws,  { type: 'ranked_result', ranked: left.info.ranked  || progression.defaultRanked() });
           send(right.ws, { type: 'ranked_result', ranked: right.info.ranked || progression.defaultRanked() });
         }
-        bcast({ type: 'game_over', winner });
+        const podium = await buildPodium(room, (winner === 'left' ? left : right).info, accounts);
+        bcast({ type: 'game_over', winner, podium });
         const tourn = room.tournament, winnerName = (winner === 'left' ? left : right).info.username;
         endRoomGame();
         if (tourn && ctx.onTournamentGameOver) ctx.onTournamentGameOver(tourn, winnerName);

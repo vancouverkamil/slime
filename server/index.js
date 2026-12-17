@@ -4,6 +4,7 @@
 // tests/server-wiring.test.js enforces this.
 const MODULES = [
   './core/api',
+  './core/voice-api',
   './core/lobby-state',
   './rooms/game',
   './rooms/rooms',

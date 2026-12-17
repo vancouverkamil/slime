@@ -65,9 +65,16 @@ function announceFinisher() {
   announce({ ja: '決着！', romaji: 'Kecchaku!' }, 'shout');
 }
 
-function announceWinner(name, perfect) {
+// short: only the winner's name, so the winner's own voice line follows quickly.
+function announceWinner(name, perfect, short) {
   if (!announcerForThisMatch()) return;
   var n = String(name || '').slice(0, 24);
   announce({ ja: '勝者、' + n + '！', romaji: 'Shousha... ' + n + '!' }, 'call');
+  if (short) return;
   announce(perfect ? { ja: 'パーフェクトゲーム！', romaji: 'Perfect game!' } : { ja: '見事な勝利！', romaji: 'Migoto na shouri!' }, 'call');
+}
+
+// True when announceWinner would actually speak in this match.
+function announcerWillSpeak() {
+  return announcerEnabled && announcerSupported() && musicVolume > 0 && announcerForThisMatch();
 }

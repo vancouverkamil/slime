@@ -100,6 +100,16 @@ document.getElementById('OptionsDiv').innerHTML = `
                 <label class="opt-label-dim" for="MusicVolume" style="display:block;margin-top:10px">Music volume</label>
                 <input id="MusicVolume" type="range" min="0" max="100" step="5" value="80" class="opt-range" oninput="setMusicVolume(+this.value)">
                 <label class="opt-toggle" style="margin-top:8px"><input id="AnnouncerToggle" type="checkbox" checked onchange="setAnnouncerEnabled(this.checked)"><span>Japanese Announcer (Quick Play)</span></label>
+                <div class="opt-section-title">Victory Voice Line</div>
+                <div class="opt-label-dim">Up to 4 seconds. Plays on the podium when you win an online match.</div>
+                <div class="voice-line-row">
+                  <button id="VoiceRecordBtn" onclick="toggleVoiceRecording()" class="opt-preview-btn">&#9679; RECORD</button>
+                  <button id="VoicePlayBtn" onclick="previewVoiceLine()" class="opt-preview-btn" disabled>&#9654; PLAY</button>
+                  <button id="VoiceSaveBtn" onclick="saveVoiceLine()" class="opt-preview-btn" style="display:none">SAVE</button>
+                  <button id="VoiceDeleteBtn" onclick="deleteVoiceLine()" class="opt-preview-btn" style="display:none">DELETE</button>
+                </div>
+                <div class="voice-meter"><div id="VoiceMeterFill"></div></div>
+                <div id="VoiceStatus" class="opt-label-dim"></div>
                 <div class="opt-section-title">Sound &amp; Effects</div>
                 <div class="opt-toggle-group">
                   <label class="opt-toggle"><input id="GameSfx" type="checkbox" onchange="setGameSfx(this.checked)"><span>Sound Effects</span></label>

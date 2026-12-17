@@ -1,5 +1,5 @@
 // Game: Finisher Cam visual effects (anime speed lines, wavy screen, manga
-// impact frame, title cards). Pure drawing helpers used by js/game/replay.js.
+// impact frame, title card). The victory screen is the podium (podium.js). Pure drawing helpers used by js/game/replay.js.
 // Nothing here strobes: speed lines re-roll at most ~12 times a second and the
 // impact frame happens once, on the final hit.
 
@@ -71,31 +71,5 @@ function fxTitleCard(g, w, h, k) {
   g.fillText('決着', w / 2 - h * 0.17, y + 10);
   g.font = 'italic bold ' + Math.round(h * 0.05) + 'px "Courier New", monospace';
   g.fillText('FINAL POINT', w / 2 + h * 0.13, y + 2);
-  g.restore();
-}
-
-// Victory card: two slashed banners in the winner's colour and the name.
-function fxVictoryCard(g, w, h, k, name, color) {
-  if (k <= 0) return;
-  var e = 1 - Math.pow(1 - Math.min(1, k * 2.2), 3);
-  g.save();
-  g.fillStyle = 'rgba(0,0,0,' + (0.45 * e) + ')';
-  g.fillRect(0, 0, w, h);
-  var y = h * 0.5;
-  g.fillStyle = color;
-  g.globalAlpha = 0.9;
-  g.beginPath(); g.moveTo(-w + e * w, y - 70); g.lineTo(e * w * 1.2, y - 92); g.lineTo(e * w * 1.2, y - 52); g.lineTo(-w + e * w, y - 30); g.closePath(); g.fill();
-  g.fillStyle = '#fff';
-  g.beginPath(); g.moveTo(w * 2 - e * w * 1.2, y + 58); g.lineTo(w - e * w * 1.2, y + 70); g.lineTo(w - e * w * 1.2, y + 78); g.lineTo(w * 2 - e * w * 1.2, y + 66); g.closePath(); g.fill();
-  g.globalAlpha = e;
-  g.textAlign = 'center';
-  g.shadowColor = color; g.shadowBlur = 26;
-  g.font = 'bold ' + Math.round(h * 0.09) + 'px "Courier New", monospace';
-  g.fillStyle = '#fff';
-  g.fillText(name, w / 2, y + 6);
-  g.shadowBlur = 12;
-  g.font = 'bold ' + Math.round(h * 0.038) + 'px "Yu Gothic", "Meiryo", sans-serif';
-  g.fillStyle = color;
-  g.fillText('勝利  V I C T O R Y', w / 2, y + 40);
   g.restore();
 }

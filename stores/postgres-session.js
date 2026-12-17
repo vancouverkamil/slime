@@ -30,6 +30,7 @@ async ensureSchema() {
       )
     `;
     await this.ensureSocialSchema();
+    await this.ensureVoiceSchema();
   },
 
 rowToUser(row) {

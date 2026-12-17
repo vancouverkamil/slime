@@ -129,7 +129,7 @@ onServerMessage('game_over', function(msg) {
   playHighlights(_w, function() {
     if (_sp) finishSpectating(_w);
     else     showOnlineGameResult(result);
-  });
+  }, msg.podium);
 });
 
 onServerMessage('opponent_reconnecting', function(msg) {

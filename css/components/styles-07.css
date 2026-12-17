@@ -190,3 +190,8 @@
 .opt-keys td { padding:clamp(6px,.5vw,10px) clamp(4px,.3vw,6px); font-size:clamp(13px,.85vw,15px); border-bottom:1px solid rgba(var(--accent-rgb),.06); }
 .opt-keys td:first-child { color:var(--text-mute); }
 .opt-range { width:100%; max-width:320px; accent-color:var(--accent); margin:6px 0 4px; }
+/* Victory voice line recorder (Settings > Audio) */
+.voice-line-row { display:flex; flex-wrap:wrap; gap:8px; margin-top:6px; }
+.opt-preview-btn:disabled { opacity:.35; cursor:default; }
+.voice-meter { height:4px; margin:8px 0 4px; background:rgba(var(--accent-rgb),.12); max-width:320px; }
+.voice-meter > div { height:100%; width:0; background:var(--accent); transition:width .1s linear; }
