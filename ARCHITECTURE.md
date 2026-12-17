@@ -70,7 +70,8 @@ game.listen(ws, 'close', () => handleDisconnect(side));
 ### 5b. 2v2 party rooms (`server/rooms/party.js`, `party-game.js`)
 - Party rooms are made on demand, have a 4-letter code, and are public (listed) or private (code only). They are not Quick Play rooms: a player is in at most one of a party, a Quick Play room, the ranked queue or a tournament, and joining one leaves the others.
 - A 2v2 game is a `createGame(party)` like any other. Its state has `slimeLeft2`/`slimeRight2` and `inputLeft2`/`inputRight2`; `physics.js` steps them only when they exist, so 1v1 is unchanged. Teammates bump via `bumpTeammates` (half-ellipse shape, sideways push).
-- 2v2 is casual: no stats, no ranked rating, no RPS. A leaver calls the game off; everyone else returns to the seats for a rematch.
+- 2v2 is casual: no stats, no ranked rating, no RPS. After a game everyone returns to the seats for a rematch.
+- Seats are never empty: a seat without a player is a CPU bot (`server/rooms/party-bots.js`: Slime Master and Angry Red Slime, the VS CPU levels 3 and 2). The bots run the browser AI files in `js/ai/` unchanged, in a `vm` sandbox, seeing a (mirrored for the left side) 1v1 view; only the teammate nearer the ball's landing spot plays it. A joiner takes a bot's seat, mid-game too (`partySeatChanged` sends them `start`, everyone gets `party_teams`); a leaver's seat goes back to a bot and the match goes on. Bot seats have `ws: null`, so `send`/`broadcastRoom` skip socketless seats. A room closes when its last player leaves.
 
 *Tests:* `tests/party-2v2.test.js`.
 

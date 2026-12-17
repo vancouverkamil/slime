@@ -13,18 +13,18 @@ function partySend(msg) {
 // The 2V2 block on the court picker.
 function renderPartySection() {
   var rows = partyPublicRooms.map(function(r) {
-    var full = r.players >= 4 || r.phase === 'playing';
+    var full = r.players >= 4;   // open seats hold CPU slimes a player can take, mid-game too
     return '<div class="party-row">' +
       '<span class="party-row-code">' + escHtml(r.code) + '</span>' +
       '<span class="party-row-host">' + escHtml(r.host) + '\'s room</span>' +
       '<span class="party-row-stage">' + escHtml(MAP_NAMES[r.mapId] || '') + '</span>' +
-      '<span class="party-row-count">' + r.players + '/4' + (r.phase === 'playing' ? ' playing' : '') + '</span>' +
+      '<span class="party-row-count">' + r.players + '/4' + (r.players < 4 ? ' + CPU' : '') + (r.phase === 'playing' ? ' playing' : '') + '</span>' +
       '<button class="party-row-join" onclick="joinParty(' + jsStr(r.code) + ')">' + (full ? 'WATCH' : 'JOIN') + '</button>' +
     '</div>';
   }).join('');
   return '<div class="lobby-map-section party-section">' +
     '<div class="lobby-map-section-title">2V2 PARTY</div>' +
-    '<div class="party-intro">Two slimes a side, same court. Make a room and share the code with your friends.</div>' +
+    '<div class="party-intro">Two slimes a side, same court. CPU slimes fill the empty seats, and anyone who joins takes one over.</div>' +
     '<div class="party-actions">' +
       '<button class="btn" onclick="createParty(true)">Public room</button>' +
       '<button class="btn" onclick="createParty(false)">Private room</button>' +
@@ -81,6 +81,7 @@ function partySeatHtml(seat, side) {
     '<span class="party-seat-dot" style="background:' + escHtml(seat.color) + ';"></span>' +
     '<span class="party-seat-name">' + escHtml(seat.name) + (me ? ' (you)' : '') + '</span>' +
     (seat.host ? '<span class="party-seat-host">HOST</span>' : '') +
+    (seat.bot ? '<span class="party-seat-host is-cpu">CPU</span>' : '') +
   '</div>';
 }
 
@@ -92,7 +93,10 @@ function renderPartyRoom() {
   canvas.style.display = 'none'; menuDiv.style.display = 'block';
   var isHost = p.host === partyMyId;
   var seated = p.left.concat(p.right).some(function(s) { return s.id === partyMyId; });
-  var ready = p.left.length === 2 && p.right.length === 2;
+  var ready = p.left.length === 2 && p.right.length === 2;   // always: CPU slimes fill the seats
+  // Seated: trade with a CPU on the other side. Watching: take any CPU's seat.
+  var mine = p.left.some(function(s) { return s.id === partyMyId; }) ? p.right : p.left;
+  var botSeat = (seated ? mine : p.left.concat(p.right)).some(function(s) { return s.bot; });
   function side(list, label, cls) {
     return '<div class="party-side ' + cls + '"><div class="party-side-title">' + label + '</div>' +
       partySeatHtml(list[0]) + partySeatHtml(list[1]) + '</div>';
@@ -116,7 +120,7 @@ function renderPartyRoom() {
       '<div class="party-stages-title">STAGE' + (isHost ? '' : ' (the host picks)') + '</div>' +
       '<div class="party-stages">' + stages + '</div>' +
       '<div class="party-foot">' +
-        (seated || p.left.length + p.right.length < 4 ? '<button class="btn" onclick="partySwitchSide()">' + (seated ? 'Switch side' : 'Take a seat') + '</button>' : '') +
+        (botSeat ? '<button class="btn" onclick="partySwitchSide()">' + (seated ? 'Switch side' : 'Take a seat') + '</button>' : '') +
         (isHost ? '<button class="btn' + (ready ? '' : ' is-off') + '" onclick="partyStart()">' + (ready ? 'Start match' : 'Need 2 a side') + '</button>' : '<span class="party-wait">' + (ready ? 'Waiting for the host to start' : 'Waiting for players') + '</span>') +
         '<button class="btn pink" onclick="leaveParty()">Leave</button>' +
       '</div>' +

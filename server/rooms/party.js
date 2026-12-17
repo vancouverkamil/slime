@@ -3,8 +3,14 @@
 // or private (code only). The host picks the stage and starts; after a game
 // everyone stays seated for a rematch. The game itself: party-game.js.
 //
+// Seats are never empty: a seat without a player holds a CPU bot
+// (party-bots.js), so one player can start a 2v2 straight away. A player who
+// joins takes a bot's seat, even mid-game; a player who leaves hands the seat
+// back to a bot, so the match goes on.
+//
 // A player is in at most one activity: joining a party leaves Quick Play
 // rooms and the ranked queue, and joining those leaves the party.
+const { botInfo } = require('./party-bots');
 const PARTY_MAX = 40;
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // no 0/O/1/I mix-ups
 
@@ -21,12 +27,40 @@ module.exports = function install(ctx) {
   }
 
   function seatsOf(party, side) { return party.players.filter((p) => p.side === side); }
+  function humans(party) { return party.players.filter((p) => !p.bot); }
+  function humansOn(party, side) { return seatsOf(party, side).filter((p) => !p.bot).length; }
   function reslot(party) {
     ['left', 'right'].forEach((side) => seatsOf(party, side).forEach((p, i) => { p.slot = i; }));
   }
 
+  // Turn a seat into a bot: Slime Master unless the side already has one.
+  function makeBot(party, seat) {
+    const kind = seatsOf(party, seat.side).some((p) => p !== seat && p.bot && p.kind === 'master') ? 'red' : 'master';
+    Object.assign(seat, { ws: null, info: botInfo(kind), bot: true, kind, brain: null });
+  }
+  // Fill every side up to two seats with bots.
+  function fillBots(party) {
+    ['left', 'right'].forEach((side) => {
+      while (seatsOf(party, side).length < 2) {
+        const seat = { side, slot: 0 };
+        party.players.push(seat);
+        makeBot(party, seat);
+      }
+    });
+    reslot(party);
+  }
+  // The bot seat a newcomer takes: on the side with fewer players, the weaker bot first.
+  function botSeatFor(party) {
+    const sides = humansOn(party, 'left') <= humansOn(party, 'right') ? ['left', 'right'] : ['right', 'left'];
+    for (const side of sides) {
+      const bots = seatsOf(party, side).filter((p) => p.bot);
+      if (bots.length) return bots.find((p) => p.kind === 'red') || bots[0];
+    }
+    return null;
+  }
+
   function view(party) {
-    const seat = (p) => ({ name: p.info.name, color: p.info.bodyColor || '#00ff00', host: p.info.id === party.hostId, id: p.info.id });
+    const seat = (p) => ({ name: p.info.name, color: p.info.bodyColor || '#00ff00', host: p.info.id === party.hostId, id: p.info.id, bot: !!p.bot });
     return {
       code: party.code, isPublic: party.isPublic, mapId: party.mapId, phase: party.phase,
       left: seatsOf(party, 'left').map(seat), right: seatsOf(party, 'right').map(seat),
@@ -36,14 +70,14 @@ module.exports = function install(ctx) {
 
   function publicList() {
     return [...parties.values()].filter((p) => p.isPublic).map((p) => ({
-      code: p.code, mapId: p.mapId, phase: p.phase, players: p.players.length,
+      code: p.code, mapId: p.mapId, phase: p.phase, players: humans(p).length,
       host: (p.players.find((s) => s.info.id === p.hostId) || { info: { name: '?' } }).info.name,
     }));
   }
 
   function pushParty(party) {
     const msg = { type: 'party_state', party: view(party) };
-    [...party.players, ...party.spectators].forEach(({ ws, info }) => send(ws, Object.assign({ you: info.id }, msg)));
+    [...humans(party), ...party.spectators].forEach(({ ws, info }) => send(ws, Object.assign({ you: info.id }, msg)));
   }
   function pushList() { broadcastAll({ type: 'party_list', rooms: publicList() }); }
 
@@ -54,11 +88,15 @@ module.exports = function install(ctx) {
     cancelRankedQueue(ws, info);
   }
 
+  // A player takes a bot's seat. Returns false when four players are seated.
   function seatPlayer(party, ws, info) {
-    const side = seatsOf(party, 'left').length <= seatsOf(party, 'right').length ? 'left' : 'right';
-    party.players.push({ ws, info, side, slot: 0 });
-    reslot(party);
+    const seat = botSeatFor(party);
+    if (!seat) return false;
+    Object.assign(seat, { ws, info, bot: false, kind: null, brain: null });
+    party.spectators = party.spectators.filter((s) => s.ws !== ws);
     info.party = party; info.state = 'party';
+    if (party.phase === 'playing' && ctx.partySeatChanged) ctx.partySeatChanged(party, seat);
+    return true;
   }
 
   function handlePartyCreate(ws, info, msg) {
@@ -68,6 +106,7 @@ module.exports = function install(ctx) {
     const mapId = Number.isInteger(msg.mapId) && msg.mapId >= 0 && msg.mapId <= 5 ? msg.mapId : Math.floor(Math.random() * 5);
     const party = { code: newCode(), isPublic: msg.isPublic !== false, mapId, hostId: info.id, players: [], spectators: [], phase: 'lobby', game: null, state: null, party: true };
     parties.set(party.code, party);
+    fillBots(party);
     seatPlayer(party, ws, info);
     pushParty(party); pushList(); pushLobbyState();
   }
@@ -78,14 +117,13 @@ module.exports = function install(ctx) {
     if (!party) { send(ws, { type: 'party_error', error: 'No 2v2 room with that code.' }); return; }
     if (info.party === party) { pushParty(party); return; }
     clearActivity(ws, info);
-    if (party.phase === 'playing' || party.players.length >= 4) {
-      // Full or mid-game: watch from the bleachers instead.
+    if (!seatPlayer(party, ws, info)) {
+      // Four players already: watch from the bleachers instead.
       party.spectators.push({ ws, info }); info.party = party; info.state = 'party';
       pushParty(party);
       if (party.phase === 'playing' && ctx.sendPartyGameTo) ctx.sendPartyGameTo(party, ws);
       return;
     }
-    seatPlayer(party, ws, info);
     pushParty(party); pushList(); pushLobbyState();
   }
 
@@ -94,16 +132,19 @@ module.exports = function install(ctx) {
     if (!party || party.phase !== 'lobby') return;
     const seat = party.players.find((p) => p.ws === ws);
     if (seat) {
+      // Trade places with a bot on the other side.
       const other = seat.side === 'left' ? 'right' : 'left';
-      if (seatsOf(party, other).length >= 2) return;
-      seat.side = other;
-    } else {
-      // A spectator takes a free seat.
-      if (party.players.length >= 4) return;
-      party.spectators = party.spectators.filter((s) => s.ws !== ws);
-      party.players.push({ ws, info, side: seatsOf(party, 'left').length < 2 ? 'left' : 'right', slot: 0 });
+      const bots = seatsOf(party, other).filter((p) => p.bot);
+      const bot = bots.find((p) => p.kind === 'red') || bots[0];   // the weaker bot moves over
+      if (!bot) return;
+      const i = party.players.indexOf(seat), j = party.players.indexOf(bot);
+      party.players[i] = bot; party.players[j] = seat;   // each takes the other's spot
+      bot.side = seat.side; seat.side = other;
+      reslot(party);
+      makeBot(party, bot);   // re-pick its kind for its new side
+    } else if (!seatPlayer(party, ws, info)) {
+      return;   // a spectator found no bot seat to take
     }
-    reslot(party);
     pushParty(party); pushList();
   }
 
@@ -117,10 +158,7 @@ module.exports = function install(ctx) {
   function handlePartyStart(ws, info) {
     const party = info.party;
     if (!party || party.hostId !== info.id || party.phase !== 'lobby') return;
-    if (seatsOf(party, 'left').length !== 2 || seatsOf(party, 'right').length !== 2) {
-      send(ws, { type: 'party_error', error: 'A 2v2 needs two players on each side.' });
-      return;
-    }
+    fillBots(party);
     ctx.startPartyGame(party);
     pushList();
   }
@@ -131,16 +169,19 @@ module.exports = function install(ctx) {
     info.party = null;
     if (info.state === 'party' || info.state === 'playing') info.state = 'lobby';
     info.gameHandler = null;
-    const wasPlayer = party.players.some((p) => p.ws === ws);
-    party.players = party.players.filter((p) => p.ws !== ws);
+    const seat = party.players.find((p) => p.ws === ws);
     party.spectators = party.spectators.filter((s) => s.ws !== ws);
-    if (wasPlayer && party.phase === 'playing' && ctx.abortPartyGame) ctx.abortPartyGame(party, info.name + ' left the match.');
-    if (!party.players.length) {
+    if (seat) {
+      // A bot takes over the seat; a running match goes on.
+      makeBot(party, seat);
+      if (party.phase === 'playing' && humans(party).length && ctx.partySeatChanged) ctx.partySeatChanged(party, seat);
+    }
+    if (!humans(party).length) {
+      if (party.phase === 'playing' && ctx.abortPartyGame) ctx.abortPartyGame(party, 'Everyone left.');
       parties.delete(party.code);
       party.spectators.forEach((s) => { s.info.party = null; s.info.state = 'lobby'; send(s.ws, { type: 'party_closed' }); });
     } else {
-      if (party.hostId === info.id) party.hostId = party.players[0].info.id;
-      reslot(party);
+      if (party.hostId === info.id) party.hostId = humans(party)[0].info.id;
       pushParty(party);
     }
     send(ws, { type: 'party_closed' });

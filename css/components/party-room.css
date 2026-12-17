@@ -69,3 +69,4 @@
 }
 .party-row-join:hover { background: rgba(var(--accent-rgb), .25); color: #fff; }
 .party-row-stage { white-space: nowrap; }
+.party-seat-host.is-cpu { background: var(--text-faint); color: var(--bg); }

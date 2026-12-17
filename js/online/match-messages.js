@@ -68,6 +68,14 @@ onServerMessage('game_started', function(msg) {
   launchSpectatorMode();
 });
 
+// 2v2: a player took a bot's seat mid-game, or a bot took a leaver's.
+onServerMessage('party_teams', function(msg) {
+  if (!onlineTeamMode) return;
+  teamNames = msg.names || teamNames;
+  playerNameLeft  = msg.nameLeft  || playerNameLeft;
+  playerNameRight = msg.nameRight || playerNameRight;
+});
+
 onServerMessage('spectator_waiting', function(msg) {
 
 });

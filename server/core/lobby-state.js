@@ -1,7 +1,7 @@
 module.exports = function install(ctx) {
   const { allClients, rooms, progression } = ctx;
 function send(ws, msg) {
-  if (ws.readyState === 1) ws.send(JSON.stringify(msg));
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg));   // 2v2 bot seats have no socket
 }
 function broadcastAll(msg) {
   const str = JSON.stringify(msg);
@@ -10,7 +10,7 @@ function broadcastAll(msg) {
 function broadcastRoom(room, msg) {
   const str = JSON.stringify(msg);
   [...room.players, ...room.spectators].forEach(({ ws }) => {
-    if (ws.readyState === 1) ws.send(str);
+    if (ws && ws.readyState === 1) ws.send(str);
   });
 }
 function getLobbySnapshot() {

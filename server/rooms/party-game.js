@@ -2,10 +2,12 @@
 // rules and physics as 1v1 (physics.js runs the second slime per side when
 // the state has one). No rock-paper-scissors: a random side serves after a
 // countdown. 2v2 is casual: it never touches stats or ranked rating. When it
-// ends everyone stays seated in the party for a rematch; if a player leaves
-// mid-game the game is called off.
+// ends everyone stays seated in the party for a rematch. Bots (party-bots.js)
+// play the seats without a player; a player joining or leaving mid-game swaps
+// with a bot and the match goes on (partySeatChanged).
 const { createGame } = require('./game-lifetime');
 const { buildPodium } = require('./podium');
+const { driveBots } = require('./party-bots');
 
 module.exports = function install(ctx) {
   const { accounts, send, broadcastRoom, tick, initRound, WIN_AMOUNT, TICK_MS } = ctx;
@@ -34,6 +36,41 @@ module.exports = function install(ctx) {
     party.players.forEach((p) => send(ws, customizeMsg(p)));
   }
 
+  // A player's input goes to their seat's slime.
+  function attachPlayer(party, game, p) {
+    p.info.state = 'playing';
+    p.info.gameHandler = (msg) => {
+      if (!game.isCurrent() || p.bot) return;
+      if (msg.type === 'emote') {
+        const e = String(msg.emoji || '').slice(0, 4);
+        if (e) broadcastRoom(party, { type: 'emote', side: p.side, slot: p.slot, emoji: e, gameId: game.id });
+        return;
+      }
+      const input = party.state && party.state['input' + (p.side === 'left' ? 'Left' : 'Right') + (p.slot ? '2' : '')];
+      if (!input) return;
+      if (typeof msg.movement === 'number') input.movement = msg.movement;
+      if (msg.jump) input.jump = true;
+    };
+  }
+
+  // Mid-game, a player took a bot's seat or a bot took a leaver's: the slime
+  // carries on with its new driver, and everyone sees the new names and look.
+  function partySeatChanged(party, seat) {
+    const game = party.game;
+    if (!game || !party.state) return;
+    const base = startInfo(party, game);
+    if (!seat.bot) {
+      attachPlayer(party, game, seat);
+      send(seat.ws, Object.assign({ type: 'start', side: seat.side, slot: seat.slot }, base));
+      party.players.forEach((p) => { if (p !== seat) send(seat.ws, customizeMsg(p)); });
+    } else {
+      const input = party.state['input' + (seat.side === 'left' ? 'Left' : 'Right') + (seat.slot ? '2' : '')];
+      if (input) { input.movement = 0; input.jump = false; }
+    }
+    broadcastRoom(party, customizeMsg(seat));
+    broadcastRoom(party, { type: 'party_teams', gameId: game.id, nameLeft: base.nameLeft, nameRight: base.nameRight, names: base.names });
+  }
+
   function startPartyGame(party) {
     if (party.game) party.game.dispose();
     const game = createGame(party);
@@ -47,7 +84,7 @@ module.exports = function install(ctx) {
     function bcast(msg) { if (game.isCurrent()) broadcastRoom(party, Object.assign({ gameId: game.id }, msg)); }
     function broadcastState() { bcast(ctx.buildStateMsg(state)); }
 
-    party.players.forEach((p) => send(p.ws, Object.assign({ type: 'start', side: p.side, slot: p.slot }, base)));
+    party.players.forEach((p) => { p.brain = null; if (!p.bot) send(p.ws, Object.assign({ type: 'start', side: p.side, slot: p.slot }, base)); });
     party.spectators.forEach((s) => send(s.ws, Object.assign({ type: 'game_started' }, base)));
     party.players.forEach((p) => broadcastRoom(party, customizeMsg(p)));
 
@@ -67,6 +104,7 @@ module.exports = function install(ctx) {
 
     async function gameTick() {
       if (state.phase !== 'playing') return;
+      driveBots(party, state);
       const result = tick(state);
       if (result === 0) { broadcastState(); return; }
       if (result === 1) { state.scoreLeft++; state.leftServes = true; } else { state.scoreRight++; state.leftServes = false; }
@@ -85,22 +123,7 @@ module.exports = function install(ctx) {
       game.later(700, () => { startNextPoint(); broadcastState(); });
     }
 
-    party.players.forEach((p) => {
-      p.info.state = 'playing';
-      p.info.gameHandler = (msg) => {
-        if (!game.isCurrent()) return;
-        if (msg.type === 'emote') {
-          const e = String(msg.emoji || '').slice(0, 4);
-          if (e) bcast({ type: 'emote', side: p.side, slot: p.slot, emoji: e });
-          return;
-        }
-        const key = 'input' + (p.side === 'left' ? 'Left' : 'Right') + (p.slot ? '2' : '');
-        const input = state[key];
-        if (!input) return;
-        if (typeof msg.movement === 'number') input.movement = msg.movement;
-        if (msg.jump) input.jump = true;
-      };
-    });
+    party.players.forEach((p) => { if (!p.bot) attachPlayer(party, game, p); });
 
     game.every(TICK_MS, () => {
       gameTick().catch((err) => {
@@ -116,7 +139,7 @@ module.exports = function install(ctx) {
     if (party.game) party.game.dispose();
     party.state = null;
     party.phase = 'lobby';
-    party.players.forEach((p) => { p.info.state = 'party'; p.info.gameHandler = null; });
+    party.players.forEach((p) => { if (!p.bot) { p.info.state = 'party'; p.info.gameHandler = null; } });
     ctx.pushParty(party);
     ctx.pushPartyList();
   }
@@ -127,5 +150,5 @@ module.exports = function install(ctx) {
     endPartyGame(party);
   }
 
-  Object.assign(ctx, { startPartyGame, endPartyGame, abortPartyGame, sendPartyGameTo });
+  Object.assign(ctx, { startPartyGame, endPartyGame, abortPartyGame, sendPartyGameTo, partySeatChanged });
 };

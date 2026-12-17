@@ -61,30 +61,49 @@ test('the ball bounces off a second-slot slime', () => {
 function fakeCtx() {
   const sent = [];
   const ctx = {
-    send: (ws, msg) => sent.push({ to: ws.id, msg }),
+    send: (ws, msg) => { if (ws) sent.push({ to: ws.id, msg }); },
     broadcastAll: () => {}, leaveRoom: () => {}, cancelRankedQueue: () => {}, pushLobbyState: () => {},
     started: 0, startPartyGame(party) { ctx.started++; party.phase = 'playing'; },
     abortPartyGame(party) { party.phase = 'lobby'; ctx.aborted = true; },
+    seatChanges: [], partySeatChanged(party, seat) { ctx.seatChanges.push(seat.bot ? 'bot' : seat.info.id); },
   };
   installParty(ctx);
   return { ctx, sent };
 }
 let nextId = 0;
 const player = () => { const id = 'c' + (++nextId); return { ws: { id }, info: { id, name: 'P' + id, state: 'lobby', bodyColor: '#00ff00' } }; };
+const humansOf = (party) => party.players.filter((p) => !p.bot);
+const botsOn = (party, side) => party.players.filter((p) => p.bot && p.side === side).map((p) => p.kind).sort();
 
-test('a party fills two a side, then spectators; only the host starts', () => {
+test('a new room is the host plus three CPU slimes, and can start at once', () => {
+  const { ctx } = fakeCtx();
+  const a = player();
+  ctx.handlePartyCreate(a.ws, a.info, { isPublic: true });
+  const party = a.info.party;
+  assert.strictEqual(party.players.length, 4);
+  assert.strictEqual(humansOf(party).length, 1);
+  assert.deepStrictEqual(botsOn(party, 'left'), ['master']);           // the host's teammate
+  assert.deepStrictEqual(botsOn(party, 'right'), ['master', 'red']);
+  ctx.handlePartyStart(a.ws, a.info);
+  assert.strictEqual(ctx.started, 1);
+});
+
+test('joiners take bot seats (weaker bot first), then spectate; only the host starts', () => {
   const { ctx } = fakeCtx();
   const [a, b, c, d, e] = [player(), player(), player(), player(), player()];
   ctx.handlePartyCreate(a.ws, a.info, { isPublic: false });
   const code = a.info.party.code;
   assert.match(code, /^[A-Z2-9]{4}$/);
-  [b, c, d].forEach((p) => ctx.handlePartyJoin(p.ws, p.info, { code: code.toLowerCase() }));
   const party = a.info.party;
-  assert.strictEqual(party.players.filter((p) => p.side === 'left').length, 2);
-  assert.strictEqual(party.players.filter((p) => p.side === 'right').length, 2);
+  ctx.handlePartyJoin(b.ws, b.info, { code: code.toLowerCase() });
+  assert.strictEqual(party.players.find((p) => p.info === b.info).side, 'right');
+  assert.deepStrictEqual(botsOn(party, 'right'), ['master']);         // Angry Red gave up its seat
+  [c, d].forEach((p) => ctx.handlePartyJoin(p.ws, p.info, { code }));
+  assert.strictEqual(humansOf(party).length, 4);
+  assert.strictEqual(party.players.length, 4);
   ctx.handlePartyJoin(e.ws, e.info, { code });
   assert.strictEqual(party.spectators.length, 1);
-  ctx.handlePartySwitch(b.ws, b.info);     // other side is full: stays
+  ctx.handlePartySwitch(b.ws, b.info);     // no bot on the other side: stays
   assert.strictEqual(party.players.filter((p) => p.side === 'left').length, 2);
   ctx.handlePartyStart(b.ws, b.info);      // not the host
   assert.strictEqual(ctx.started, 0);
@@ -92,7 +111,20 @@ test('a party fills two a side, then spectators; only the host starts', () => {
   assert.strictEqual(ctx.started, 1);
 });
 
-test('private rooms are not listed; the host passes on; empty rooms close', () => {
+test('switching side trades places with a bot', () => {
+  const { ctx } = fakeCtx();
+  const a = player();
+  ctx.handlePartyCreate(a.ws, a.info, { isPublic: true });
+  const party = a.info.party;
+  ctx.handlePartySwitch(a.ws, a.info);
+  assert.strictEqual(party.players.find((p) => p.info === a.info).side, 'right');
+  assert.strictEqual(party.players.filter((p) => p.side === 'left').length, 2);
+  assert.strictEqual(party.players.filter((p) => p.side === 'right').length, 2);
+  assert.deepStrictEqual(botsOn(party, 'right'), ['master']);
+  assert.deepStrictEqual(botsOn(party, 'left'), ['master', 'red']);
+});
+
+test('private rooms are not listed; the host passes on; rooms close when the last player leaves', () => {
   const { ctx, sent } = fakeCtx();
   const [a, b] = [player(), player()];
   ctx.handlePartyCreate(a.ws, a.info, { isPublic: false });
@@ -101,17 +133,51 @@ test('private rooms are not listed; the host passes on; empty rooms close', () =
   const code = a.info.party.code;
   ctx.handlePartyJoin(b.ws, b.info, { code });
   ctx.handlePartyLeave(a.ws, a.info);
-  assert.strictEqual(ctx.parties.get(code).hostId, b.info.id);
+  const party = ctx.parties.get(code);
+  assert.strictEqual(party.hostId, b.info.id);
+  assert.strictEqual(party.players.length, 4);     // a bot took the leaver's seat
   ctx.handlePartyLeave(b.ws, b.info);
-  assert.strictEqual(ctx.parties.size, 0);
+  assert.strictEqual(ctx.parties.size, 0);         // bots alone don't keep a room open
 });
 
-test('a player leaving mid-game calls the game off', () => {
+test('mid-game, a leaver hands the seat to a bot and a joiner takes it back; the game goes on', () => {
   const { ctx } = fakeCtx();
-  const ps = [player(), player(), player(), player()];
-  ctx.handlePartyCreate(ps[0].ws, ps[0].info, { isPublic: true });
-  ps.slice(1).forEach((p) => ctx.handlePartyJoin(p.ws, p.info, { code: ps[0].info.party.code }));
-  ctx.handlePartyStart(ps[0].ws, ps[0].info);
-  ctx.handlePartyLeave(ps[3].ws, ps[3].info);
-  assert.ok(ctx.aborted);
+  const [a, b, c] = [player(), player(), player()];
+  ctx.handlePartyCreate(a.ws, a.info, { isPublic: true });
+  const code = a.info.party.code;
+  ctx.handlePartyJoin(b.ws, b.info, { code });
+  ctx.handlePartyStart(a.ws, a.info);
+  ctx.handlePartyLeave(b.ws, b.info);
+  assert.ok(!ctx.aborted, 'the match goes on with a bot');
+  assert.deepStrictEqual(ctx.seatChanges, ['bot']);
+  ctx.handlePartyJoin(c.ws, c.info, { code });
+  assert.deepStrictEqual(ctx.seatChanges, ['bot', c.info.id]);
+  assert.strictEqual(c.info.party.spectators.length, 0);
+  ctx.handlePartyLeave(c.ws, c.info);
+  ctx.handlePartyLeave(a.ws, a.info);
+  assert.ok(ctx.aborted, 'everyone left: called off');
+});
+
+// The bots really play: four of them finish a game with rallies, from both sides.
+const { driveBots } = require('../server/rooms/party-bots');
+test('four CPU slimes play a whole game to 7 with real rallies', () => {
+  const s = teamState();
+  const kinds = { left: ['master', 'red'], right: ['red', 'master'] };
+  const party = { players: [] };
+  ['left', 'right'].forEach((side) => [0, 1].forEach((slot) => party.players.push({ side, slot, bot: true, kind: kinds[side][slot] })));
+  let leftServes = true, crossings = 0, hitsLeft = 0, hitsRight = 0, ticks = 0;
+  P.initRound(s, leftServes);
+  while (s.scoreLeft < 7 && s.scoreRight < 7 && ticks < 200000) {
+    ticks++;
+    const before = s.ball.x, vy = s.ball.velocityY;
+    driveBots(party, s);
+    const r = P.tick(s);
+    if ((before < 500) !== (s.ball.x < 500)) crossings++;
+    if (s.ball.velocityY > vy + 1) { if (s.ball.x < 500) hitsLeft++; else hitsRight++; }
+    if (r) { if (r === 1) s.scoreLeft++; else s.scoreRight++; leftServes = r === 1; P.initRound(s, leftServes); }
+  }
+  assert.ok(s.scoreLeft === 7 || s.scoreRight === 7, 'game finished, ' + s.scoreLeft + '-' + s.scoreRight);
+  assert.ok(crossings > 30, 'rallies: ' + crossings + ' net crossings');
+  assert.ok(hitsLeft > 20 && hitsRight > 20, 'both sides hit the ball: ' + hitsLeft + '/' + hitsRight);
+  console.log('   bot game ' + s.scoreLeft + '-' + s.scoreRight + ', ' + crossings + ' crossings, ' + ticks + ' ticks');
 });
