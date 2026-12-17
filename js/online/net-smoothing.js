@@ -103,7 +103,9 @@ function netStateAt(t) {
   // Hold across a new point's reset or a pause (no blending through a teleport).
   if (a.round !== b.round || s[i + 1].t - s[i].t > NET_TICK_MS * 3) return a;
   var k = (t - s[i].t) / (s[i + 1].t - s[i].t);
+  function slime(key) { return a[key] && b[key] ? { x: lerpNet(a[key].x, b[key].x, k), y: lerpNet(a[key].y, b[key].y, k) } : undefined; }
   return {
+    slimeLeft2: slime('slimeLeft2'), slimeRight2: slime('slimeRight2'),   // 2v2 only
     ball: { x: lerpNet(a.ball.x, b.ball.x, k), y: lerpNet(a.ball.y, b.ball.y, k), velocityX: b.ball.velocityX },
     slimeLeft:  { x: lerpNet(a.slimeLeft.x,  b.slimeLeft.x,  k), y: lerpNet(a.slimeLeft.y,  b.slimeLeft.y,  k) },
     slimeRight: { x: lerpNet(a.slimeRight.x, b.slimeRight.x, k), y: lerpNet(a.slimeRight.y, b.slimeRight.y, k) },

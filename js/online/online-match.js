@@ -18,9 +18,10 @@ function launchOnlineGame() {
   hidePregameOverlay();
   replayBuffer = [];
   // Seed own side's config from local settings
-  hatConfigs[mySide] = { hat: playerHat, anim: playerHatAnim, color: playerBodyColor, drawing: playerHatDrawing, trail: playerTrail };
+  hatConfigs[mySide + (mySlot ? '2' : '')] = { hat: playerHat, anim: playerHatAnim, color: playerBodyColor, drawing: playerHatDrawing, trail: playerTrail };
   slimeLeft  = newLegacySlime(true,  100, '#0f0');
   slimeRight = newLegacySlime(false, 100, '#f00');
+  makeTeamSlimes();
   slimeLeft.tintColor   = hatConfigs.left.color;  slimeLeft._trailType  = hatConfigs.left.trail;
   slimeRight.tintColor  = hatConfigs.right.color; slimeRight._trailType = hatConfigs.right.trail;
   ball       = newLegacyBall(25, '#ff0');
@@ -55,6 +56,28 @@ function launchOnlineGame() {
   // next send. Registered after input.js's own window listeners, so keysDown is current.
   scene.listen(window, 'keydown', function() { sendOnlineInput(true); });
   scene.listen(window, 'keyup',   function() { sendOnlineInput(true); });
+}
+
+// 2v2: the second slime on each side (null in 1v1).
+function makeTeamSlimes() {
+  slimeLeft2 = slimeRight2 = null;
+  if (!onlineTeamMode) return;
+  slimeLeft2  = newLegacySlime(true,  100, '#0cf');
+  slimeRight2 = newLegacySlime(false, 100, '#f80');
+  slimeLeft2.img = greenSlimeImage; slimeRight2.img = redSlimeImage;
+  slimeLeft2.tintColor  = hatConfigs.left2.color;  slimeLeft2._trailType  = hatConfigs.left2.trail;
+  slimeRight2.tintColor = hatConfigs.right2.color; slimeRight2._trailType = hatConfigs.right2.trail;
+  slimeLeft2.x = 380; slimeRight2.x = 620;
+}
+
+// Draw all slimes and hats (four in 2v2).
+function renderOnlineSlimes() {
+  slimeLeft.render(); slimeRight.render();
+  if (slimeLeft2) slimeLeft2.render();
+  if (slimeRight2) slimeRight2.render();
+  drawHat(slimeLeft, hatConfigs.left); drawHat(slimeRight, hatConfigs.right);
+  if (slimeLeft2) drawHat(slimeLeft2, hatConfigs.left2);
+  if (slimeRight2) drawHat(slimeRight2, hatConfigs.right2);
 }
 
 // ── waiting mode (1 player in room, opponent not yet joined) ─
@@ -122,6 +145,7 @@ function launchSpectatorMode() {
   slimeRight = newLegacySlime(false, 100, '#f00');
   ball       = newLegacyBall(25, '#ff0');
   slimeLeft.img = greenSlimeImage; slimeRight.img = redSlimeImage;
+  makeTeamSlimes();
   legacyGraphics = false;
   canvas.style.display = 'block'; menuDiv.style.display = 'none'; applyGameScale();
   showSpecBadge();
@@ -139,6 +163,8 @@ function drawOnlineState(msg, fxSteps) {
   ball.x = msg.ball.x; ball.y = msg.ball.y; ball.velocityX = msg.ball.velocityX;
   slimeLeft.x  = msg.slimeLeft.x;  slimeLeft.y  = msg.slimeLeft.y;
   slimeRight.x = msg.slimeRight.x; slimeRight.y = msg.slimeRight.y;
+  if (slimeLeft2 && msg.slimeLeft2)   { slimeLeft2.x = msg.slimeLeft2.x;   slimeLeft2.y = msg.slimeLeft2.y; }
+  if (slimeRight2 && msg.slimeRight2) { slimeRight2.x = msg.slimeRight2.x; slimeRight2.y = msg.slimeRight2.y; }
   slimeLeftScore = msg.scoreLeft; slimeRightScore = msg.scoreRight;
 
   if (screenFxEnabled) for (var fi = 0; fi < fxSteps; fi++) tickParticles();
@@ -151,8 +177,7 @@ function drawOnlineState(msg, fxSteps) {
   }
   if (sx || sy) { ctx.save(); ctx.translate(sx, sy); }
   renderBackground();
-  ball.render(); slimeLeft.render(); slimeRight.render();
-  drawHat(slimeLeft, hatConfigs.left); drawHat(slimeRight, hatConfigs.right);
+  ball.render(); renderOnlineSlimes();
   if (screenFxEnabled) drawParticles();
   drawOnlineHUD();
   if (sx || sy) ctx.restore();
@@ -173,7 +198,7 @@ function recordOnlineGameResult(winner) {
   hidePregameOverlay();
   onlineMode = false; showLeaveBtn(false); particles = [];
   var iWon = (mySide === winner);
-  if (iWon) { sessionWins++; recordWin(); } else sessionLosses++;
+  if (iWon) { sessionWins++; if (!onlineTeamMode) recordWin(); } else sessionLosses++;   // 2v2 is casual
   var result = {
     iWon: iWon,
     wName: winner === 'left' ? playerNameLeft : playerNameRight,

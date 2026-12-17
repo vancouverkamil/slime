@@ -51,6 +51,7 @@ function showLobbySelect() {
   lobbySelectFreshOpen = true;
   openMapLobbyId = null;
   renderLobbySelect(currentLobbies);
+  if (typeof partySend === 'function') partySend({ type: 'party_list' });
 }
 var lobbySelectFreshOpen = false;
 

@@ -45,6 +45,33 @@ function initRound(state, leftServes) {
   state.slimeLeft.velocityX  = 0; state.slimeLeft.velocityY  = 0;
   state.slimeRight.x = 800; state.slimeRight.y = 0;
   state.slimeRight.velocityX = 0; state.slimeRight.velocityY = 0;
+  // 2v2: each side's second slime starts nearer the net.
+  if (state.slimeLeft2)  Object.assign(state.slimeLeft2,  { x: 380, y: 0, velocityX: 0, velocityY: 0 });
+  if (state.slimeRight2) Object.assign(state.slimeRight2, { x: 620, y: 0, velocityX: 0, velocityY: 0 });
+}
+
+// 2v2: teammates bump into each other. A slime is a half-ellipse, radius/2
+// wide either side of x and radius tall. Two of them overlap when the higher
+// one's base is under the lower one's dome somewhere along its width; they are
+// pushed apart sideways, each half the overlap, and kept inside their side.
+// (A slime that jumps high enough passes over its teammate.)
+function bumpTeammates(a, b, leftLimit, rightLimit) {
+  if (!a || !b) return;
+  const r = (a.radius + b.radius) / 2;
+  const h = Math.abs(b.y - a.y), dx = b.x - a.x;
+  if (h >= r) return;
+  const needX = Math.ceil(r / 2 * (1 + Math.sqrt(1 - (h / r) * (h / r))));
+  if (Math.abs(dx) >= needX) return;
+  const dir = dx > 0 ? 1 : dx < 0 ? -1 : (a.x < (leftLimit + rightLimit) / 2 ? 1 : -1);
+  const push = Math.ceil((needX - Math.abs(dx)) / 2);
+  a.x -= dir * push; b.x += dir * push;
+  const clamp = (s) => { s.x = Math.max(leftLimit, Math.min(rightLimit, s.x)); };
+  clamp(a); clamp(b);
+  // Against a wall: whoever is free takes the rest of the push.
+  if (Math.abs(b.x - a.x) < needX) {
+    if (a.x === leftLimit || a.x === rightLimit) b.x = a.x + dir * needX; else a.x = b.x - dir * needX;
+    clamp(a); clamp(b);
+  }
 }
 
 function applyInput(s, input) {
@@ -98,6 +125,8 @@ function stepBall(state) {
 
   collide(ball, state.slimeLeft);
   collide(ball, state.slimeRight);
+  if (state.slimeLeft2)  collide(ball, state.slimeLeft2);
+  if (state.slimeRight2) collide(ball, state.slimeRight2);
 
   if (ball.x < 15)  { ball.x = 15;  ball.velocityX = -ball.velocityX; }
   else if (ball.x > 985) { ball.x = 985; ball.velocityX = -ball.velocityX; }
@@ -128,7 +157,16 @@ function tick(state) {
   state.inputRight.jump = false;
   stepSlime(state.slimeLeft,  50,  445);
   stepSlime(state.slimeRight, 555, 950);
+  if (state.slimeLeft2) {   // 2v2
+    applyInput(state.slimeLeft2,  state.inputLeft2);
+    applyInput(state.slimeRight2, state.inputRight2);
+    state.inputLeft2.jump = false; state.inputRight2.jump = false;
+    stepSlime(state.slimeLeft2,  50,  445);
+    stepSlime(state.slimeRight2, 555, 950);
+    bumpTeammates(state.slimeLeft,  state.slimeLeft2,  50,  445);
+    bumpTeammates(state.slimeRight, state.slimeRight2, 555, 950);
+  }
   return stepBall(state);
 }
 
-module.exports = { newBall, newSlime, initRound, tick, gameWidth, gameHeight, MAP_BARRIERS };
+module.exports = { newBall, newSlime, initRound, tick, bumpTeammates, gameWidth, gameHeight, MAP_BARRIERS };

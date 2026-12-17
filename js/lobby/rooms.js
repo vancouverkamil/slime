@@ -47,6 +47,11 @@ function leaveLobby() {
     leaveSlimeverse();
     return;
   }
+  if (typeof partyState !== 'undefined' && partyState) {   // in a 2v2 game: leave the party
+    showLeaveBtn(false); hideSpecBadge();
+    leaveParty();
+    return;
+  }
   showingLobbySelect = false; onlineMode = false; isSpectator = false;
   if (waitingInterval) { clearInterval(waitingInterval); waitingInterval = null; }
   if (onlineInputInterval) { clearInterval(onlineInputInterval); onlineInputInterval = null; }

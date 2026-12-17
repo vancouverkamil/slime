@@ -168,13 +168,15 @@ function buildStateMsg(state) {
     ball:       { x: state.ball.x, y: state.ball.y, velocityX: state.ball.velocityX },
     slimeLeft:  { x: state.slimeLeft.x,  y: state.slimeLeft.y  },
     slimeRight: { x: state.slimeRight.x, y: state.slimeRight.y },
+    ...(state.slimeLeft2 ? { slimeLeft2: { x: state.slimeLeft2.x, y: state.slimeLeft2.y }, slimeRight2: { x: state.slimeRight2.x, y: state.slimeRight2.y } } : {}),
     scoreLeft:  state.scoreLeft,
     scoreRight: state.scoreRight,
     phase:      state.phase,
   };
 }
 
-function createState() {
+// teams: true for 2v2 (a second slime and input per side).
+function createState(teams) {
   const s = {
     ball: newBall(), slimeLeft: newSlime(true), slimeRight: newSlime(false),
     scoreLeft: 0, scoreRight: 0,
@@ -182,6 +184,10 @@ function createState() {
     phase: 'playing', leftServes: true,
     startedAt: performance.now(), round: 0,
   };
+  if (teams) {
+    s.slimeLeft2 = newSlime(true); s.slimeRight2 = newSlime(false);
+    s.inputLeft2 = { movement: 0, jump: false }; s.inputRight2 = { movement: 0, jump: false };
+  }
   initRound(s, true);
   return s;
 }

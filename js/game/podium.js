@@ -136,7 +136,9 @@ function drawPodium(g, w, h, P) {
   var rise = podiumEase(t / 0.6), pw = Math.min(w * 0.16, h * 0.3);
   var top1 = podiumPillar(g, x1, floorY, pw, h * 0.26, 1, rise);
   var top2 = podiumPillar(g, x2, floorY, pw, h * 0.16, 2, rise);
-  var r = Math.min(h * 0.075, pw * 0.38);
+  // 2v2: both teammates share their pillar, a little smaller, side by side.
+  var team = !!(P.wCfg2 || P.lCfg2);
+  var r = team ? pw * 0.22 : Math.min(h * 0.075, pw * 0.38), off = team ? pw * 0.24 : 0;
 
   function drop(delay, targetY) {
     var k = (t - delay) / 0.45;
@@ -145,18 +147,22 @@ function drawPodium(g, w, h, P) {
     return targetY - Math.abs(Math.sin((k - 1) * 7)) * r * 0.4 * Math.max(0, 1 - (k - 1) * 1.4);
   }
   var y2 = drop(0.55, top2), y1 = drop(0.75, top1);
+  function stand(cx, y, cfg, fallback, lookX, lookY, squash) {
+    podiumSlime(g, cx, y, r, (cfg && cfg.color) || fallback, lookX, lookY, squash);
+    if (typeof drawHatAt === 'function' && cfg) drawHatAt(g, cx, y - r * squash + 1, r, cfg);
+  }
   if (y2 !== null) {
-    podiumSlime(g, x2, y2, r, (P.lCfg && P.lCfg.color) || '#ff0000', x1, y1 || top1, 1);
-    if (typeof drawHatAt === 'function') drawHatAt(g, x2, y2 - r + 1, r, P.lCfg);
+    stand(x2 - off, y2, P.lCfg, '#ff0000', x1, y1 || top1, 1);
+    if (team) stand(x2 + off, y2, P.lCfg2, '#ff8800', x1, y1 || top1, 1);
   }
   if (y1 !== null) {
     var squash = 1 + (P.speaking ? P.level * 0.22 : 0);
     if (P.speaking) {
       g.strokeStyle = 'rgba(255,215,0,' + (0.25 + P.level * 0.6) + ')'; g.lineWidth = 3;
-      g.beginPath(); g.arc(x1, y1 - r * 0.4, r * (1.3 + P.level * 0.5), 0, Math.PI * 2); g.stroke();
+      g.beginPath(); g.arc(x1, y1 - r * 0.4, (team ? r * 2.4 : r * 1.3) + r * P.level * 0.5, 0, Math.PI * 2); g.stroke();
     }
-    podiumSlime(g, x1, y1, r, (P.wCfg && P.wCfg.color) || '#00ff00', w / 2, h * 0.3, squash);
-    if (typeof drawHatAt === 'function') drawHatAt(g, x1, y1 - r * squash + 1, r, P.wCfg);
+    stand(x1 - off, y1, P.wCfg, '#00ff00', w / 2, h * 0.3, squash);
+    if (team) stand(x1 + off, y1, P.wCfg2, '#00ccff', w / 2, h * 0.3, squash);
   }
   if (P.fxOn) podiumConfetti(g, w, h, t - 0.9, (P.wCfg && P.wCfg.color) || '#00ff00');
 
@@ -165,16 +171,24 @@ function drawPodium(g, w, h, P) {
   g.save();
   g.globalAlpha = a; g.textAlign = 'center';
   g.fillStyle = '#fff'; g.shadowColor = (P.wCfg && P.wCfg.color) || '#ffd700'; g.shadowBlur = 22;
-  g.font = 'bold ' + Math.round(h * 0.06) + 'px "Courier New", monospace';
-  g.fillText(String(P.wName || '').slice(0, 24), w / 2, h * 0.08 - (1 - a) * 16);
+  var title = String(P.wName || '').slice(0, 36);
+  g.font = 'bold ' + Math.round(h * (title.length > 24 ? 0.045 : 0.06)) + 'px "Courier New", monospace';
+  g.fillText(title, w / 2, h * 0.08 - (1 - a) * 16);
   g.shadowBlur = 10; g.fillStyle = '#ffd700';
   g.font = 'bold ' + Math.round(h * 0.03) + 'px "Yu Gothic", "Meiryo", sans-serif';
   g.fillText('勝利  V I C T O R Y   ' + P.scoreW + ' - ' + P.scoreL, w / 2, h * 0.125);
   g.shadowBlur = 0; g.fillStyle = 'rgba(255,255,255,.75)';
   g.font = 'bold ' + Math.round(Math.max(12, h * 0.028)) + 'px "Courier New", monospace';
-  g.fillText(String(P.lName || '').slice(0, 24), x2, floorY + h * 0.06);
+  // 2v2 team names ("A & B") stack one per line so the two pillars' labels never collide.
+  var lh = h * 0.036;
+  function label(name, x) {
+    var lines = String(name || '').split(' & ');
+    lines.forEach(function(n, i) { g.fillText(n.slice(0, 16), x, floorY + h * 0.06 + i * lh); });
+    return lines.length;
+  }
+  label(P.lName, x2);
   g.fillStyle = '#ffd700';
-  g.fillText(String(P.wName || '').slice(0, 24), x1, floorY + h * 0.06);
-  if (P.speaking) { g.fillStyle = 'rgba(255,215,0,.85)'; g.fillText('▶ VOICE LINE', x1, floorY + h * 0.11); }
+  var wl = label(P.wName, x1);
+  if (P.speaking) { g.fillStyle = 'rgba(255,215,0,.85)'; g.fillText('▶ VOICE LINE', x1, floorY + h * 0.11 + (wl - 1) * lh); }
   g.restore();
 }

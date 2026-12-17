@@ -67,6 +67,13 @@ game.listen(ws, 'close', () => handleDisconnect(side));
 - **No silent catch:** handler errors are logged with context (type, user, state, room), and the client gets a `server_error` message. `unhandledRejection` is logged too.
 - **Room-scoped leave:** a `leave_room` that names a room only applies to that room. A late "stop spectating" can't pull a player out of the match they were just moved into.
 
+### 5b. 2v2 party rooms (`server/rooms/party.js`, `party-game.js`)
+- Party rooms are made on demand, have a 4-letter code, and are public (listed) or private (code only). They are not Quick Play rooms: a player is in at most one of a party, a Quick Play room, the ranked queue or a tournament, and joining one leaves the others.
+- A 2v2 game is a `createGame(party)` like any other. Its state has `slimeLeft2`/`slimeRight2` and `inputLeft2`/`inputRight2`; `physics.js` steps them only when they exist, so 1v1 is unchanged. Teammates bump via `bumpTeammates` (half-ellipse shape, sideways push).
+- 2v2 is casual: no stats, no ranked rating, no RPS. A leaver calls the game off; everyone else returns to the seats for a rematch.
+
+*Tests:* `tests/party-2v2.test.js`.
+
 ### 6. Tournament status only moves along allowed paths (`server/tournament/match-status.js`)
 ```
 waiting → upcoming → awaiting ⇄ live → final        upcoming → bot_live → final

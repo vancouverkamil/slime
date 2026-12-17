@@ -34,9 +34,23 @@ onServerMessage('room_joined', function(msg) {
   }
 });
 
+// 2v2 games come from a party room, not a Quick Play room: set the stage and teams.
+function applyTeamStart(msg) {
+  onlineTeamMode = msg.mode === '2v2';
+  mySlot = onlineTeamMode ? (msg.slot | 0) : 0;
+  teamNames = onlineTeamMode ? (msg.names || null) : null;
+  if (onlineTeamMode) {
+    currentRoomId = -1;   // not a Quick Play room
+    currentRoomMapId = typeof msg.mapId === 'number' ? msg.mapId : 0;
+    onlineMatchMode = '2V2';
+    showLeaveBtn(true);
+  }
+}
+
 onServerMessage('start', function(msg) {
   currentGameId = msg.gameId || null;
   mySide = msg.side;
+  applyTeamStart(msg);
   slimeLeftScore = 0; slimeRightScore = 0; // don't show a previous local game's score before the first state
   playerNameLeft  = msg.nameLeft  || 'Player 1';
   playerNameRight = msg.nameRight || 'Player 2';
@@ -46,6 +60,8 @@ onServerMessage('start', function(msg) {
 
 onServerMessage('game_started', function(msg) {
   currentGameId = msg.gameId || null;
+  applyTeamStart(msg);
+  if (onlineTeamMode) isSpectator = true;
   playerNameLeft  = msg.nameLeft  || 'Player 1';
   playerNameRight = msg.nameRight || 'Player 2';
   leftStreak = 0; rightStreak = 0; rallyCount = 0;
@@ -108,9 +124,13 @@ onServerMessage('point', function(msg) {
 
 onServerMessage('customize', function(msg) {
   var side = msg.side === 'left' ? 'left' : 'right';
-  hatConfigs[side] = { hat: msg.hat || 'none', anim: msg.hatAnim || 'none', color: msg.color || (side==='left'?'#00ff00':'#ff0000'), drawing: msg.hatDrawing || [], trail: msg.trail || 'none' };
-  if (side === 'left'  && slimeLeft)  { slimeLeft.tintColor  = hatConfigs.left.color;  slimeLeft._trailType  = hatConfigs.left.trail;  }
-  if (side === 'right' && slimeRight) { slimeRight.tintColor = hatConfigs.right.color; slimeRight._trailType = hatConfigs.right.trail; }
+  var key = side + (msg.slot ? '2' : '');   // 2v2 teammates are left2 / right2
+  var color = msg.color || (side==='left'?'#00ff00':'#ff0000');
+  // 2v2: a right-team slime still on the default green wears the team's warm colours, so the sides read apart.
+  if (onlineTeamMode && side === 'right' && color.toLowerCase() === '#00ff00') color = msg.slot ? '#ff8800' : '#ff2200';
+  hatConfigs[key] = { hat: msg.hat || 'none', anim: msg.hatAnim || 'none', color: color, drawing: msg.hatDrawing || [], trail: msg.trail || 'none' };
+  var s = { left: slimeLeft, right: slimeRight, left2: slimeLeft2, right2: slimeRight2 }[key];
+  if (s) { s.tintColor = hatConfigs[key].color; s._trailType = hatConfigs[key].trail; }
 });
 
 onServerMessage('emote', function(msg) {
@@ -124,10 +144,11 @@ onServerMessage('game_over', function(msg) {
   clearInterval(onlineInputInterval); onlineInputInterval = null;
   if (!isSpectator && currentAccount) loadAccount();
   playSfx(msg.winner === mySide ? 'win' : 'score');
-  var _w = msg.winner, _sp = isSpectator;
+  var _w = msg.winner, _sp = isSpectator, _team = onlineTeamMode;
   var result = _sp ? null : recordOnlineGameResult(_w);
   playHighlights(_w, function() {
-    if (_sp) finishSpectating(_w);
+    if (_team && typeof backToPartyRoom === 'function') backToPartyRoom();
+    else if (_sp) finishSpectating(_w);
     else     showOnlineGameResult(result);
   }, msg.podium);
 });
@@ -157,6 +178,13 @@ onServerMessage('reconnected', function(msg) {
 });
 
 function onMatchEndedEarly(msg) {
+  if (onlineTeamMode && typeof backToPartyRoom === 'function') {
+    clearInterval(onlineInputInterval); onlineInputInterval = null;
+    onlineMode = false; isSpectator = false; showLeaveBtn(false); hideSpecBadge();
+    addChatMessage(null, msg.reason || 'The 2v2 match was called off.');
+    backToPartyRoom();
+    return;
+  }
   hideReconnectOverlay();
   if (waitingInterval) { clearInterval(waitingInterval); waitingInterval = null; }
   clearInterval(onlineInputInterval); onlineInputInterval = null;

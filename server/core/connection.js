@@ -1,12 +1,12 @@
 const { createRateLimiter } = require('./rate-limit');
 const customizeLimiter = createRateLimiter({ limit: 20, windowMs: 10 * 1000 });
 
-const OUT_OF_GAME_MESSAGES = new Set(['leave_room', 'cancel_queue', 'perf_ping']);
+const OUT_OF_GAME_MESSAGES = new Set(['leave_room', 'cancel_queue', 'perf_ping', 'party_leave']);
 // Handled normally even while a game is running, alongside the game input.
 const IN_GAME_LOBBY_MESSAGES = new Set(['chat', 'set_name', 'customize']);
 
 module.exports = function install(ctx) {
-  const { accounts, wss, allClients, progression, send, broadcastAll, broadcastRoom, getLobbySnapshot, getPlayerList, pushLobbyState, randomName, makeClientId, getRank, progressionForUser, canUseHat, parseCookies, handleJoinRoom, leaveRoom, handleRankedQueue, cancelRankedQueue, handleTournamentJoin, handleTournamentReady, handleTournamentLeave, handleTournamentAccept, handleTournamentResult, handleTournamentScore, handleTournamentSpectate, handleTournamentState } = ctx;
+  const { accounts, wss, allClients, progression, send, broadcastAll, broadcastRoom, getLobbySnapshot, getPlayerList, pushLobbyState, randomName, makeClientId, getRank, progressionForUser, canUseHat, parseCookies, handleJoinRoom, leaveRoom, handleRankedQueue, cancelRankedQueue, handleTournamentJoin, handleTournamentReady, handleTournamentLeave, handleTournamentAccept, handleTournamentResult, handleTournamentScore, handleTournamentSpectate, handleTournamentState, leaveParty, handlePartyCreate, handlePartyJoin, handlePartySwitch, handlePartyStage, handlePartyStart, handlePartyLeave, handlePartyList } = ctx;
 wss.on('connection', async (ws, req) => {
   const url = new URL(req.url, 'http://localhost');
   const sessionToken = url.searchParams.get('session') || parseCookies(req.headers.cookie).slime_session;
@@ -63,6 +63,7 @@ wss.on('connection', async (ws, req) => {
   });
 
   ws.on('close', () => {
+    leaveParty(ws, info);
     handleTournamentLeave(ws, info);
     cancelRankedQueue(ws, info);
     // Active-game players: the in-game handleDisconnect manages the grace period
@@ -98,12 +99,12 @@ const HANDLERS = {
   chat:                (ws, info, msg) => relayChat(info, msg),
   set_name:            (ws, info, msg) => setGuestName(info, msg),
   customize:           (ws, info, msg) => handleCustomize(ws, info, msg),
-  join_room:           (ws, info, msg) => handleJoinRoom(ws, info, msg.roomId, msg.rejoinToken, msg.spectate === true),
+  join_room:           (ws, info, msg) => { leaveParty(ws, info); return handleJoinRoom(ws, info, msg.roomId, msg.rejoinToken, msg.spectate === true); },
   leave_room:          leaveRoomRequest,
   cancel_queue:        leaveRoomRequest,
-  ranked_queue:        (ws, info) => handleRankedQueue(ws, info),
+  ranked_queue:        (ws, info) => { leaveParty(ws, info); return handleRankedQueue(ws, info); },
   ranked_queue_cancel: (ws, info) => cancelRankedQueue(ws, info),
-  tournament_join:     (ws, info, msg) => handleTournamentJoin(ws, info, msg),
+  tournament_join:     (ws, info, msg) => { leaveParty(ws, info); return handleTournamentJoin(ws, info, msg); },
   tournament_ready:    (ws, info) => handleTournamentReady(ws, info),
   tournament_leave:    (ws, info) => handleTournamentLeave(ws, info),
   tournament_accept:   (ws, info, msg) => handleTournamentAccept(ws, info, msg),
@@ -111,6 +112,13 @@ const HANDLERS = {
   tournament_score:    (ws, info, msg) => handleTournamentScore(ws, info, msg),
   tournament_spectate: (ws, info, msg) => handleTournamentSpectate(ws, info, msg),
   tournament_state:    (ws, info, msg) => handleTournamentState(ws, info, msg),
+  party_create:        handlePartyCreate,
+  party_join:          handlePartyJoin,
+  party_switch:        handlePartySwitch,
+  party_stage:         handlePartyStage,
+  party_start:         handlePartyStart,
+  party_leave:         handlePartyLeave,
+  party_list:          handlePartyList,
 };
 
 async function handleMsg(ws, info, msg) {
@@ -128,6 +136,11 @@ async function handleCustomize(ws, info, msg) {
   if (!canUseHat(info, hat)) hat = 'none';
   info.hat = hat; info.hatAnim = hatAnim; info.bodyColor = color; info.hatDrawing = drawing; info.trail = trail;
   if (info.userId) await accounts.updateSlime(info.userId, { hat, hatAnim, color, hatDrawing: drawing, trail });
+  if (info.party) {
+    const seat = info.party.players.find(p => p.ws === ws);
+    if (seat) broadcastRoom(info.party, { type: 'customize', side: seat.side, slot: seat.slot, hat, hatAnim, color, hatDrawing: drawing, trail });
+    return;
+  }
   if (!info.room) return;
   const room = info.room;
   const sideIdx = room.players.findIndex(p => p.ws === ws);

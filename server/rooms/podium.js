@@ -13,12 +13,16 @@ function slimeLook(info) {
   };
 }
 
+// winners: the winning player's info, or (2v2) the winning team's infos in
+// slot order: the first of them with a recorded clip is heard.
 // A voice lookup failure must never stop the match from ending.
-async function buildPodium(room, winnerInfo, accounts) {
+async function buildPodium(room, winners, accounts) {
   let voice = null;
-  if (winnerInfo && winnerInfo.userId && typeof accounts.getVoice === 'function') {
-    try { voice = await accounts.getVoice(winnerInfo.userId); }
-    catch (err) { console.error('[podium] voice lookup failed', { userId: winnerInfo.userId }, err.message); }
+  const list = (Array.isArray(winners) ? winners : [winners]).filter(Boolean);
+  for (const w of list) {
+    if (voice || !w.userId || typeof accounts.getVoice !== 'function') continue;
+    try { voice = await accounts.getVoice(w.userId); }
+    catch (err) { console.error('[podium] voice lookup failed', { userId: w.userId }, err.message); }
   }
   const spectators = room.spectators.slice(0, MAX_BLEACHER).map(({ info }) => slimeLook(info));
   return { spectators, spectatorTotal: room.spectators.length, voice };

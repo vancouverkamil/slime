@@ -56,13 +56,20 @@ function drawOnlineHUD() {
     }
   }
 
-  drawTag(slimeLeft,  playerNameLeft,  leftStreak,  emoteLeft,  emoteLeftEnd);
-  drawTag(slimeRight, playerNameRight, rightStreak, emoteRight, emoteRightEnd);
+  if (onlineTeamMode && teamNames) {   // 2v2: each slime wears its own name
+    drawTag(slimeLeft,  teamNames.left[0]  || '', leftStreak,  emoteLeft,  emoteLeftEnd);
+    drawTag(slimeRight, teamNames.right[0] || '', rightStreak, emoteRight, emoteRightEnd);
+    if (slimeLeft2)  drawTag(slimeLeft2,  teamNames.left[1]  || '', 0, null, 0);
+    if (slimeRight2) drawTag(slimeRight2, teamNames.right[1] || '', 0, null, 0);
+  } else {
+    drawTag(slimeLeft,  playerNameLeft,  leftStreak,  emoteLeft,  emoteLeftEnd);
+    drawTag(slimeRight, playerNameRight, rightStreak, emoteRight, emoteRightEnd);
+  }
 
   // which mode this match counts for
   if (!isSpectator && onlineMatchMode) {
     ctx.font = 'bold 10px Courier New';
-    ctx.fillStyle = onlineMatchMode === 'RANKED' ? '#ffcc00' : onlineMatchMode === 'TOURNAMENT' ? '#cc88ff' : '#66ffcc';
+    ctx.fillStyle = onlineMatchMode === 'RANKED' ? '#ffcc00' : onlineMatchMode === 'TOURNAMENT' ? '#cc88ff' : onlineMatchMode === '2V2' ? '#ff9a3d' : '#66ffcc';
     ctx.fillText(onlineMatchMode, viewWidth/2, viewHeight - 10);
   }
 

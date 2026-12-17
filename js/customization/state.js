@@ -5,7 +5,9 @@ var playerHatAnim    = 'none';
 var playerHatDrawing = [];
 var hatConfigs = {
   left:  { hat: 'none', color: '#00ff00', drawing: [], anim: 'none', trail: 'none' },
-  right: { hat: 'none', color: '#ff0000', drawing: [], anim: 'none', trail: 'none' }
+  right: { hat: 'none', color: '#ff0000', drawing: [], anim: 'none', trail: 'none' },
+  left2:  { hat: 'none', color: '#00ccff', drawing: [], anim: 'none', trail: 'none' },   // 2v2 teammates
+  right2: { hat: 'none', color: '#ff8800', drawing: [], anim: 'none', trail: 'none' }
 };
 var previewAnimInterval = null;
 var HAT_ANIM_OPTIONS = [

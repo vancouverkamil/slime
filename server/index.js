@@ -8,6 +8,8 @@ const MODULES = [
   './core/lobby-state',
   './rooms/game',
   './rooms/rooms',
+  './rooms/party',
+  './rooms/party-game',
   './tournament/tournaments',
   './tournament/matches',
   './tournament/rooms',

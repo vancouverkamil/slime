@@ -10,7 +10,13 @@ var currentRoomId       = null;
 var currentRoomMapId    = null;
 var onlinePregameState  = null;
 var currentGameId       = null; // server id of the game being played or watched
-var onlineMatchMode     = 'QUICK PLAY'; // what this match counts for: QUICK PLAY, RANKED or TOURNAMENT
+var onlineMatchMode     = 'QUICK PLAY'; // what this match counts for: QUICK PLAY, RANKED, TOURNAMENT or 2V2
+// 2v2 (party rooms): a second slime per side. In 1v1 these stay null / 0.
+var onlineTeamMode      = false;
+var mySlot              = 0;          // 0 or 1 within my side in 2v2
+var teamNames           = null;       // { left: [a, b], right: [c, d] } in 2v2
+var slimeLeft2          = null;
+var slimeRight2         = null;
 
 // ── online player info ────────────────────────────────────
 var playerNameLeft  = 'Player 1';

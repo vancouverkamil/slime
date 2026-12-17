@@ -22,6 +22,8 @@ function recordReplayFrame(msg) {
     bx: msg.ball.x, by: msg.ball.y, bvx: msg.ball.velocityX,
     lx: msg.slimeLeft.x, ly: msg.slimeLeft.y,
     rx: msg.slimeRight.x, ry: msg.slimeRight.y,
+    l2x: msg.slimeLeft2 ? msg.slimeLeft2.x : 0, l2y: msg.slimeLeft2 ? msg.slimeLeft2.y : 0,   // 2v2
+    r2x: msg.slimeRight2 ? msg.slimeRight2.x : 0, r2y: msg.slimeRight2 ? msg.slimeRight2.y : 0,
     sl: msg.scoreLeft, sr: msg.scoreRight,
   });
   while (replayBuffer.length > 2 && replayBuffer[0].t < t - FINISHER_CLIP_MS - 1000) replayBuffer.shift();
@@ -79,7 +81,7 @@ function finisherFrameAt(clip, ct) {
   if (a === b || a.rd !== b.rd || b.ct === a.ct) return { f: a, i: i };
   var k = Math.max(0, Math.min(1, (ct - a.ct) / (b.ct - a.ct)));
   function l(p) { return a[p] + (b[p] - a[p]) * k; }
-  return { f: { bx: l('bx'), by: l('by'), bvx: b.bvx, lx: l('lx'), ly: l('ly'), rx: l('rx'), ry: l('ry'), sl: a.sl, sr: a.sr }, i: i };
+  return { f: { bx: l('bx'), by: l('by'), bvx: b.bvx, lx: l('lx'), ly: l('ly'), rx: l('rx'), ry: l('ry'), l2x: l('l2x'), l2y: l('l2y'), r2x: l('r2x'), r2y: l('r2y'), sl: a.sl, sr: a.sr }, i: i };
 }
 
 function playHighlights(winner, onComplete, podium) {
@@ -119,7 +121,9 @@ function playHighlights(winner, onComplete, podium) {
   var perfect = Math.min(lastF.sl, lastF.sr) === 0;
   var calledFinisher = false, calledWinner = false;   // the announcer speaks once at each moment
   var lName = winner === 'left' ? playerNameRight : playerNameLeft;
-  var wCfg = hatConfigs[winner], lCfg = hatConfigs[winner === 'left' ? 'right' : 'left'];
+  var loser = winner === 'left' ? 'right' : 'left';
+  var wCfg = hatConfigs[winner], lCfg = hatConfigs[loser];
+  var wCfg2 = onlineTeamMode ? hatConfigs[winner + '2'] : null, lCfg2 = onlineTeamMode ? hatConfigs[loser + '2'] : null;   // 2v2 teammates
   var voiceState = voice ? 'waiting' : 'none', voiceEnd = 0;   // waiting -> loading -> playing -> done
 
   function finish() {
@@ -165,6 +169,8 @@ function playHighlights(winner, onComplete, podium) {
 
     ball.x = f.bx; ball.y = f.by; ball.velocityX = f.bvx;
     slimeLeft.x = f.lx; slimeLeft.y = f.ly; slimeRight.x = f.rx; slimeRight.y = f.ry;
+    if (slimeLeft2)  { slimeLeft2.x = f.l2x;  slimeLeft2.y = f.l2y; }
+    if (slimeRight2) { slimeRight2.x = f.r2x; slimeRight2.y = f.r2y; }
     slimeLeftScore = f.sl; slimeRightScore = f.sr;
 
     // Render the court into a buffer (the global ctx is pointed at it for the draw).
@@ -173,8 +179,7 @@ function playHighlights(winner, onComplete, podium) {
     ctx = g;
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.save(); g.translate(viewWidth / 2, viewHeight / 2); g.scale(z, z); g.translate(-fx, -fy);
-    renderBackground(); ball.render(); slimeLeft.render(); slimeRight.render();
-    drawHat(slimeLeft, hatConfigs.left); drawHat(slimeRight, hatConfigs.right);
+    renderBackground(); ball.render(); renderOnlineSlimes();
     g.restore();
     ctx = screenCtx;
 
@@ -217,7 +222,7 @@ function playHighlights(winner, onComplete, podium) {
     if (voiceState === 'playing' && clock() >= voiceEnd) voiceState = 'done';
     var speaking = voiceState === 'playing';
     drawPodium(ctx, viewWidth, viewHeight, {
-      t: p, wName: wName, lName: lName, wCfg: wCfg, lCfg: lCfg,
+      t: p, wName: wName, lName: lName, wCfg: wCfg, lCfg: lCfg, wCfg2: wCfg2, lCfg2: lCfg2,
       scoreW: Math.max(lastF.sl, lastF.sr), scoreL: Math.min(lastF.sl, lastF.sr),
       spectators: podium.spectators || [], spectatorTotal: podium.spectatorTotal || 0,
       level: speaking ? voiceLevel() : 0, speaking: speaking, fxOn: fxOn,

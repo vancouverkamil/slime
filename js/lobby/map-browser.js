@@ -111,6 +111,7 @@ function renderLobbySelect(lobbies) {
       '</div>' +
     '</div>';
   if (typeof renderLiveMatchesSection === 'function') html += renderLiveMatchesSection(lobbies);
+  if (typeof renderPartySection === 'function') html += renderPartySection();
 
   LOBBY_CATS.forEach(function(cat, ci) {
     html += '<div class="lobby-map-section' + (ci === LOBBY_CATS.length - 1 ? ' is-last' : '') + '">' +
